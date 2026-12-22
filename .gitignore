@@ -1,0 +1,55 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Local databases and runtime uploads
+backend/*.db
+backend/*.sqlite*
+backend/uploads/community/*
+!backend/uploads/community/.gitkeep
+backend/uploads/scans/scan_*
+
+# Secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python
+.venv/
+.venv-*/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Node
+node_modules/
+dist/
+build/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Local uploads: keep bundled demo samples only
+backend/uploads/scans/*
+!backend/uploads/scans/sample_*.jpg
+
+# Local files
+*.tsbuildinfo
+.DS_Store
