@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { CloudSun, Droplets, Wind, Thermometer, Search, AlertCircle } from "lucide-react";
 import { apiFetch } from "../utils/api";
+import { fetchBrowserWeather } from "../utils/browserWeather";
 import { AuthUser, WeatherData } from "../types";
 
 interface WeatherPageProps {
@@ -21,7 +22,12 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({ user }) => {
       const res = await apiFetch<{ weather: WeatherData }>(
         `/api/weather/current?location=${encodeURIComponent(loc)}`
       );
-      setWeather(res.weather);
+      let current = res.weather;
+      if (!current.is_live) {
+        // Keep the server's labelled fallback if the browser request fails too.
+        current = await fetchBrowserWeather(loc).catch(() => current);
+      }
+      setWeather(current);
       const hist = await apiFetch<{ history: any[] }>(
         `/api/weather/history?location=${encodeURIComponent(loc.split(",")[0])}`
       );

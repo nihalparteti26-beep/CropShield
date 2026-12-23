@@ -1,7 +1,10 @@
 from datetime import datetime, timezone
 from typing import Dict, Any, Tuple
+import logging
 import httpx
 from ..config import OPENWEATHER_API_KEY, WEATHER_TIMEOUT_SECONDS
+
+logger = logging.getLogger(__name__)
 
 
 DISTRICT_COORDS: Dict[str, Tuple[float, float]] = {
@@ -57,11 +60,22 @@ async def fetch_weather_for_location(location: str) -> Dict[str, Any]:
     if OPENWEATHER_API_KEY:
         try:
             async with httpx.AsyncClient(timeout=WEATHER_TIMEOUT_SECONDS) as client:
+                # Look up places that are not in the preset list
+                if not any(k in (location or "").lower() for k in DISTRICT_COORDS):
+                    geo = await client.get(
+                        "https://api.openweathermap.org/geo/1.0/direct",
+                        params={"q": location.split(",")[0].strip(), "limit": 1, "appid": OPENWEATHER_API_KEY},
+                    )
+                    if geo.status_code == 200 and geo.json():
+                        lat, lon = float(geo.json()[0]["lat"]), float(geo.json()[0]["lon"])
+
                 resp = await client.get(
                     "https://api.openweathermap.org/data/2.5/weather",
                     params={"lat": lat, "lon": lon, "appid": OPENWEATHER_API_KEY, "units": "metric"},
                 )
-                if resp.status_code == 200:
+                if resp.status_code != 200:
+                    logger.warning("OpenWeatherMap returned HTTP %s", resp.status_code)
+                else:
                     data = resp.json()
                     f_resp = await client.get(
                         "https://api.openweathermap.org/data/2.5/forecast",
@@ -101,8 +115,8 @@ async def fetch_weather_for_location(location: str) -> Dict[str, Any]:
                         "status_message": "Live weather fetched from OpenWeatherMap API.",
                         "fetched_at": datetime.now(timezone.utc).isoformat(),
                     }
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("OpenWeatherMap request failed: %s", type(exc).__name__)
 
     # 2. Try Open-Meteo (free, no key needed)
     try:
@@ -128,7 +142,9 @@ async def fetch_weather_for_location(location: str) -> Dict[str, Any]:
                     "forecast_days": 5,
                 },
             )
-            if resp.status_code == 200:
+            if resp.status_code != 200:
+                logger.warning("Open-Meteo returned HTTP %s", resp.status_code)
+            else:
                 data = resp.json()
                 cur = data.get("current", {})
                 daily = data.get("daily", {})
@@ -160,8 +176,8 @@ async def fetch_weather_for_location(location: str) -> Dict[str, Any]:
                     "status_message": "Live weather fetched from Open-Meteo API.",
                     "fetched_at": datetime.now(timezone.utc).isoformat(),
                 }
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Open-Meteo request failed: %s", type(exc).__name__)
 
     # 3. Transparent Demo Fallback when offline / API unreachable
     return {
