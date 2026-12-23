@@ -21,7 +21,10 @@ services:
       - key: UPLOAD_DIR
         value: /tmp/cropshield-uploads
       - key: FRONTEND_ORIGINS
-        value: https://cropshield-web.onrender.com
+        fromService:
+          type: web
+          name: cropshield-web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: DEMO_MODE_ENABLED
         value: "false"
       - key: SEED_DEMO_DATA
@@ -44,4 +47,9 @@ services:
     healthCheckPath: /
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://cropshield-api.onrender.com
+        fromService:
+          type: web
+          name: cropshield-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NODE_VERSION
+        value: "22"

@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from .config import FRONTEND_ORIGINS, UPLOAD_DIR, SEED_DEMO_DATA
 from .database import Base, engine, SessionLocal
-from .seed import seed_database
+from .seed import seed_database, seed_reference_data
 from .routers import (
     auth_router,
     farm_router,
@@ -22,12 +22,14 @@ from .routers import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    if SEED_DEMO_DATA:
-        db = SessionLocal()
-        try:
+    db = SessionLocal()
+    try:
+        if SEED_DEMO_DATA:
             seed_database(db)
-        finally:
-            db.close()
+        seed_reference_data(db)
+        db.commit()
+    finally:
+        db.close()
     yield
 
 

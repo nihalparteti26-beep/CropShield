@@ -12,10 +12,21 @@ The frontend is not a Render Static Site. It runs a small Node HTTP server (`fro
 2. Open https://dashboard.render.com/blueprints.
 3. Choose New Blueprint Instance and connect the repository's `main` branch.
 4. Review the two resources. Confirm BOTH have service type **Web Service** and plan **Free**.
-5. When prompted for `DATABASE_URL`, provide a PostgreSQL connection string from a provider you choose (for example, Supabase Free). Do not commit it to GitHub.
-6. Apply the Blueprint.
-7. After the web frontend deploys, note its exact public URL. If it differs from `https://cropshield-web.onrender.com`, update backend `FRONTEND_ORIGINS` to the exact frontend origin and redeploy the API.
-8. If Render assigns different names/URLs, update frontend `VITE_API_BASE_URL` to the exact API URL and redeploy the frontend. Vite reads this at build time.
+5. When prompted for `DATABASE_URL`, provide a PostgreSQL connection string. Do not commit it to GitHub. With Supabase, copy the **Session pooler** string: the direct connection is IPv6-only by default and Render cannot reach it.
+6. Apply the Blueprint. The frontend and API URLs are linked automatically.
+
+## Create the first administrator
+
+Free services have no shell, so run this on your own computer after the API has deployed:
+
+```bash
+cd backend
+pip install -r requirements.txt
+# macOS / Linux
+DATABASE_URL="your-connection-string" python -m app.create_admin
+# Windows PowerShell
+$env:DATABASE_URL="your-connection-string"; python -m app.create_admin
+```
 
 ## Free-tier limits
 
@@ -29,5 +40,4 @@ The frontend is not a Render Static Site. It runs a small Node HTTP server (`fro
 ## Environment
 
 The Blueprint generates `JWT_SECRET_KEY` for the API and prompts for `DATABASE_URL`.
-The frontend's `VITE_API_BASE_URL` is baked into the frontend bundle during build.
-The API allows the frontend origin through `FRONTEND_ORIGINS`.
+`render.yaml` sets the frontend's `VITE_API_BASE_URL` and the API's `FRONTEND_ORIGINS` from each service's Render URL. `VITE_API_BASE_URL` is baked in at build time, so redeploy the frontend if the API URL changes. If you add a custom domain, set these two values to the new URLs.

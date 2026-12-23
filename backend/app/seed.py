@@ -74,6 +74,34 @@ def _generate_sample_leaf_image(filename: str, style: str) -> str:
     return f"/uploads/scans/{filename}"
 
 
+def seed_reference_data(db: Session) -> None:
+    """Crop reference values the app needs in every environment, including production."""
+    if db.query(CropKnowledge).first():
+        return
+
+    knowledge = [
+        ("Wheat", 48000, 5500, "15°C - 26°C", "Crown Root Initiation, Flowering, Grain Filling", "Medium", "Critical irrigation at CRI and Grain Filling boosts yield."),
+        ("Soybean", 42000, 5200, "22°C - 32°C", "Flowering, Pod Filling", "Medium", "Sensitive to waterlogging and severe heat at pod filling."),
+        ("Rice", 85000, 7200, "22°C - 35°C", "Tillering, Panicle Initiation, Flowering", "Low", "High moisture requirement during flowering; alternate wetting & drying saves water."),
+        ("Maize", 45000, 5400, "20°C - 32°C", "Knee-High, Tasseling, Silking", "Medium-High", "Silking stage moisture deficit severely impacts cob filling."),
+        ("Mustard", 28000, 4000, "14°C - 25°C", "Branching, Pod Formation", "High", "Drought tolerant oilseed; avoid excess irrigation."),
+        ("Gram (Chickpea)", 24000, 3800, "15°C - 27°C", "Pre-flowering, Pod Development", "High", "Requires minimal irrigation; excess water encourages wilt."),
+    ]
+    for cname, w, b, temp, stages, tol, note in knowledge:
+        db.add(
+            CropKnowledge(
+                crop_name=cname,
+                water_per_acre_liters=w,
+                budget_per_acre_inr=b,
+                optimal_temp_range=temp,
+                sensitive_stages=stages,
+                drought_tolerance=tol,
+                notes=note,
+            )
+        )
+    db.flush()
+
+
 def seed_database(db: Session) -> None:
     if db.query(User).count() > 0:
         return
@@ -245,26 +273,7 @@ def seed_database(db: Session) -> None:
     )
 
     # 5. Crop Knowledge Base
-    knowledge = [
-        ("Wheat", 48000, 5500, "15°C - 26°C", "Crown Root Initiation, Flowering, Grain Filling", "Medium", "Critical irrigation at CRI and Grain Filling boosts yield."),
-        ("Soybean", 42000, 5200, "22°C - 32°C", "Flowering, Pod Filling", "Medium", "Sensitive to waterlogging and severe heat at pod filling."),
-        ("Rice", 85000, 7200, "22°C - 35°C", "Tillering, Panicle Initiation, Flowering", "Low", "High moisture requirement during flowering; alternate wetting & drying saves water."),
-        ("Maize", 45000, 5400, "20°C - 32°C", "Knee-High, Tasseling, Silking", "Medium-High", "Silking stage moisture deficit severely impacts cob filling."),
-        ("Mustard", 28000, 4000, "14°C - 25°C", "Branching, Pod Formation", "High", "Drought tolerant oilseed; avoid excess irrigation."),
-        ("Gram (Chickpea)", 24000, 3800, "15°C - 27°C", "Pre-flowering, Pod Development", "High", "Requires minimal irrigation; excess water encourages wilt."),
-    ]
-    for cname, w, b, temp, stages, tol, note in knowledge:
-        db.add(
-            CropKnowledge(
-                crop_name=cname,
-                water_per_acre_liters=w,
-                budget_per_acre_inr=b,
-                optimal_temp_range=temp,
-                sensitive_stages=stages,
-                drought_tolerance=tol,
-                notes=note,
-            )
-        )
+    seed_reference_data(db)
 
     # 6. Sample Leaf Images & CropScans
     soy_img = _generate_sample_leaf_image("sample_soybean_heat_stress.jpg", "heat_stress")
