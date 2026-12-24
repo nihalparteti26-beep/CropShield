@@ -18,7 +18,7 @@ import { useI18n } from "../i18n/I18nContext";
 
 interface AuthPageProps {
   onAuthSuccess: (user: AuthUser) => void;
-  onDemoLogin: (role: "farmer" | "expert" | "admin") => void;
+  onDemoLogin: (role: "farmer" | "expert" | "admin") => Promise<void> | void;
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, onDemoLogin }) => {
@@ -167,11 +167,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, onDemoLogin }
 
           {demoAccessEnabled && <div className="mt-8 space-y-2.5">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#E99A36]">
-              Quick Hackathon Demo Access (development only)
+              Quick Hackathon Demo Access
             </p>
             <button
               type="button"
-              onClick={() => onDemoLogin("farmer")}
+              onClick={() => Promise.resolve(onDemoLogin("farmer")).catch(() => {})}
               className="w-full flex items-center gap-2 bg-[#123D29] hover:bg-[#0D2E1E] border border-[#3FA36A] px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer text-left"
             >
               <Sprout className="w-4 h-4 text-[#E99A36]" />
@@ -179,7 +179,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, onDemoLogin }
             </button>
             <button
               type="button"
-              onClick={() => onDemoLogin("expert")}
+              onClick={() => Promise.resolve(onDemoLogin("expert")).catch(() => {})}
               className="w-full flex items-center gap-2 bg-[#123D29] hover:bg-[#0D2E1E] border border-[#3FA36A] px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer text-left"
             >
               <Stethoscope className="w-4 h-4 text-sky-300" />
@@ -187,7 +187,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthSuccess, onDemoLogin }
             </button>
             <button
               type="button"
-              onClick={() => onDemoLogin("admin")}
+              onClick={() => Promise.resolve(onDemoLogin("admin")).catch(() => {})}
               className="w-full flex items-center gap-2 bg-[#123D29] hover:bg-[#0D2E1E] border border-[#3FA36A] px-3 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer text-left"
             >
               <ShieldAlert className="w-4 h-4 text-amber-300" />

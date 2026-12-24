@@ -5,14 +5,36 @@ from ..database import get_db
 from ..models import User, Farm, Crop, CropScan, ResourceInput, AllocationPlan, ScenarioComparison, CropKnowledge
 from ..schemas import OptimiseRequest, ScenarioCompareRequest
 from ..auth import get_current_user
-from ..services.agribalance_service import run_agribalance_optimization
+from ..services.agribalance_service import run_agribalance_optimization, get_scenario_demo_presets
 from ..services.pdf_service import generate_allocation_pdf
 from ..services.gamification_service import award_points
 
 router = APIRouter(prefix="/api/agribalance", tags=["AgriBalance Optimiser"])
 
+DEFAULT_FERTILIZER_PER_ACRE = {
+    "wheat": 55.0,
+    "rice": 90.0,
+    "soybean": 40.0,
+    "maize": 65.0,
+    "mustard": 35.0,
+    "gram": 25.0,
+}
+
+
+def _default_fertilizer_for_crop(crop_name: str, area_acres: float) -> float:
+    key = (crop_name or "").strip().lower()
+    per_acre = 50.0
+    for k, v in DEFAULT_FERTILIZER_PER_ACRE.items():
+        if k in key:
+            per_acre = v
+            break
+    return round(per_acre * max(0.1, float(area_acres)), 0)
+
 
 def _serialize_plan(plan: AllocationPlan) -> dict:
+    fert_avail = float(getattr(plan, "total_fertilizer_available", 0.0) or 0.0)
+    fert_used = float(getattr(plan, "total_fertilizer_used", 0.0) or 0.0)
+    unmet_fert = float(getattr(plan, "unmet_fertilizer_total", 0.0) or 0.0)
     return {
         "id": plan.id,
         "scenario_name": plan.scenario_name,
@@ -20,11 +42,16 @@ def _serialize_plan(plan: AllocationPlan) -> dict:
         "total_water_available": plan.total_water_available,
         "total_water_used": plan.total_water_used,
         "remaining_water_liters": round(max(0.0, plan.total_water_available - plan.total_water_used), 2),
+        "total_fertilizer_available": fert_avail,
+        "total_fertilizer_used": fert_used,
+        "remaining_fertilizer_kg": round(max(0.0, fert_avail - fert_used), 2),
         "total_budget_available": plan.total_budget_available,
         "total_budget_used": plan.total_budget_used,
         "remaining_budget_inr": round(max(0.0, plan.total_budget_available - plan.total_budget_used), 2),
         "unmet_water_total": plan.unmet_water_total,
+        "unmet_fertilizer_total": unmet_fert,
         "unmet_budget_total": plan.unmet_budget_total,
+        "overall_farm_satisfaction_pct": float(getattr(plan, "overall_satisfaction_pct", 0.0) or 0.0),
         "allocations": plan.allocations_json,
         "fixed_vs_smart": plan.fixed_vs_smart_json,
         "explanations": plan.explanations_json,
@@ -32,6 +59,56 @@ def _serialize_plan(plan: AllocationPlan) -> dict:
         "is_demo": plan.is_demo,
         "created_at": plan.created_at.isoformat() if plan.created_at else None,
     }
+
+
+def _persist_plan(db: Session, user_id: int, farm_id: int | None, payload: OptimiseRequest, result: dict) -> AllocationPlan:
+    crop_dicts = [c.model_dump() for c in payload.crops]
+    ri = ResourceInput(
+        user_id=user_id,
+        farm_id=farm_id,
+        total_available_water_liters=result["total_water_available"],
+        total_available_fertilizer_kg=result["total_fertilizer_available"],
+        total_budget_inr=result["total_budget_available"],
+        total_available_land_acres=payload.total_available_land_acres,
+        weather_scenario=result["weather_scenario"],
+        expected_rainfall_mm=result["expected_rainfall_mm"],
+        irrigation_availability=payload.irrigation_availability,
+        crop_inputs_json=crop_dicts,
+        linked_scan_id=payload.linked_scan_id,
+    )
+    db.add(ri)
+    db.flush()
+
+    plan = AllocationPlan(
+        user_id=user_id,
+        resource_input_id=ri.id,
+        scenario_name=payload.scenario_name,
+        solver_status=result["solver_status"],
+        total_water_available=result["total_water_available"],
+        total_water_used=result["total_water_used"],
+        total_fertilizer_available=result["total_fertilizer_available"],
+        total_fertilizer_used=result["total_fertilizer_used"],
+        total_budget_available=result["total_budget_available"],
+        total_budget_used=result["total_budget_used"],
+        unmet_water_total=result["unmet_water_total"],
+        unmet_fertilizer_total=result["unmet_fertilizer_total"],
+        unmet_budget_total=result["unmet_budget_total"],
+        overall_satisfaction_pct=result["overall_farm_satisfaction_pct"],
+        allocations_json=result["allocations"],
+        fixed_vs_smart_json=result["fixed_vs_smart"],
+        explanations_json=result["explanations"],
+        intelligence_loop_summary=result["intelligence_loop_summary"],
+        is_demo=payload.is_demo,
+    )
+    db.add(plan)
+    db.flush()
+    return plan
+
+
+@router.get("/presets")
+def get_demo_presets():
+    """Returns canonical Normal+High Budget vs Drought+Low Budget presets for the two-scenario simulator."""
+    return get_scenario_demo_presets()
 
 
 @router.get("/prefill")
@@ -69,6 +146,7 @@ def get_prefill_context(
             "crop_name": c.crop_name,
             "area_acres": c.area_acres,
             "water_requirement_liters": c.water_requirement_liters,
+            "fertilizer_requirement_kg": _default_fertilizer_for_crop(c.crop_name, c.area_acres),
             "budget_requirement_inr": c.budget_requirement_inr,
             "growth_stage": c.growth_stage,
             "soil_type": farm.soil_type if farm else "Black Cotton Soil (Vertisol)",
@@ -81,27 +159,44 @@ def get_prefill_context(
         crop_rows = [
             {
                 "crop_name": "Wheat",
-                "area_acres": 2.5,
-                "water_requirement_liters": 120000,
-                "budget_requirement_inr": 13500,
+                "area_acres": 3.0,
+                "water_requirement_liters": 125000,
+                "fertilizer_requirement_kg": 160,
+                "budget_requirement_inr": 18000,
                 "growth_stage": "Grain Filling",
                 "soil_type": farm.soil_type if farm else "Black Cotton Soil (Vertisol)",
                 "priority": 1,
             },
             {
-                "crop_name": "Soybean",
+                "crop_name": "Rice",
                 "area_acres": 2.0,
-                "water_requirement_liters": 85000,
-                "budget_requirement_inr": 10500,
+                "water_requirement_liters": 175000,
+                "fertilizer_requirement_kg": 180,
+                "budget_requirement_inr": 22000,
+                "growth_stage": "Flowering",
+                "soil_type": farm.soil_type if farm else "Black Cotton Soil (Vertisol)",
+                "priority": 2,
+            },
+            {
+                "crop_name": "Soybean",
+                "area_acres": 2.5,
+                "water_requirement_liters": 95000,
+                "fertilizer_requirement_kg": 100,
+                "budget_requirement_inr": 15000,
                 "growth_stage": "Pod Filling",
                 "soil_type": farm.soil_type if farm else "Black Cotton Soil (Vertisol)",
                 "priority": 1,
             },
         ]
 
+    total_land = farm.total_area_acres if farm else round(sum(r["area_acres"] for r in crop_rows), 1)
+    est_fert = round(sum(r["fertilizer_requirement_kg"] for r in crop_rows) * 0.85, 0)
+
     return {
-        "total_available_water_liters": farm.available_water_liters if farm else 220000,
-        "total_budget_inr": farm.remaining_budget_inr if farm else 32000,
+        "total_available_water_liters": farm.available_water_liters if farm else 320000,
+        "total_available_fertilizer_kg": max(200.0, est_fert),
+        "total_budget_inr": farm.remaining_budget_inr if farm else 42000,
+        "total_available_land_acres": total_land,
         "irrigation_availability": farm.irrigation_source if farm else "Canal & Borewell",
         "crops": crop_rows,
         "linked_scan": {
@@ -151,7 +246,9 @@ def optimise_resources(
     try:
         result = run_agribalance_optimization(
             total_available_water_liters=payload.total_available_water_liters,
+            total_available_fertilizer_kg=payload.total_available_fertilizer_kg,
             total_budget_inr=payload.total_budget_inr,
+            total_available_land_acres=payload.total_available_land_acres,
             weather_scenario=payload.weather_scenario,
             expected_rainfall_mm=payload.expected_rainfall_mm,
             irrigation_availability=payload.irrigation_availability,
@@ -166,38 +263,7 @@ def optimise_resources(
 
     if payload.save_plan:
         farm = db.query(Farm).filter(Farm.user_id == current_user.id).first()
-        ri = ResourceInput(
-            user_id=current_user.id,
-            farm_id=farm.id if farm else None,
-            total_available_water_liters=payload.total_available_water_liters,
-            total_budget_inr=payload.total_budget_inr,
-            weather_scenario=payload.weather_scenario,
-            expected_rainfall_mm=payload.expected_rainfall_mm,
-            irrigation_availability=payload.irrigation_availability,
-            crop_inputs_json=crop_dicts,
-            linked_scan_id=payload.linked_scan_id,
-        )
-        db.add(ri)
-        db.flush()
-
-        plan = AllocationPlan(
-            user_id=current_user.id,
-            resource_input_id=ri.id,
-            scenario_name=payload.scenario_name,
-            solver_status=result["solver_status"],
-            total_water_available=result["total_water_available"],
-            total_water_used=result["total_water_used"],
-            total_budget_available=result["total_budget_available"],
-            total_budget_used=result["total_budget_used"],
-            unmet_water_total=result["unmet_water_total"],
-            unmet_budget_total=result["unmet_budget_total"],
-            allocations_json=result["allocations"],
-            fixed_vs_smart_json=result["fixed_vs_smart"],
-            explanations_json=result["explanations"],
-            intelligence_loop_summary=result["intelligence_loop_summary"],
-            is_demo=payload.is_demo,
-        )
-        db.add(plan)
+        plan = _persist_plan(db, current_user.id, farm.id if farm else None, payload, result)
         db.commit()
         db.refresh(plan)
         saved_plan_id = plan.id
@@ -224,100 +290,72 @@ def compare_scenarios(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    res_a = run_agribalance_optimization(
-        total_available_water_liters=payload.scenario_a.total_available_water_liters,
-        total_budget_inr=payload.scenario_a.total_budget_inr,
-        weather_scenario=payload.scenario_a.weather_scenario,
-        expected_rainfall_mm=payload.scenario_a.expected_rainfall_mm,
-        irrigation_availability=payload.scenario_a.irrigation_availability,
-        crops=[c.model_dump() for c in payload.scenario_a.crops],
-    )
-    res_b = run_agribalance_optimization(
-        total_available_water_liters=payload.scenario_b.total_available_water_liters,
-        total_budget_inr=payload.scenario_b.total_budget_inr,
-        weather_scenario=payload.scenario_b.weather_scenario,
-        expected_rainfall_mm=payload.scenario_b.expected_rainfall_mm,
-        irrigation_availability=payload.scenario_b.irrigation_availability,
-        crops=[c.model_dump() for c in payload.scenario_b.crops],
-    )
+    if not payload.scenario_a.crops or not payload.scenario_b.crops:
+        raise HTTPException(status_code=400, detail="Both scenarios must include at least one crop.")
 
-    # Save both plans and comparison
-    ri_a = ResourceInput(
-        user_id=current_user.id,
-        total_available_water_liters=payload.scenario_a.total_available_water_liters,
-        total_budget_inr=payload.scenario_a.total_budget_inr,
-        weather_scenario=payload.scenario_a.weather_scenario,
-        expected_rainfall_mm=payload.scenario_a.expected_rainfall_mm,
-        irrigation_availability=payload.scenario_a.irrigation_availability,
-        crop_inputs_json=[c.model_dump() for c in payload.scenario_a.crops],
-    )
-    ri_b = ResourceInput(
-        user_id=current_user.id,
-        total_available_water_liters=payload.scenario_b.total_available_water_liters,
-        total_budget_inr=payload.scenario_b.total_budget_inr,
-        weather_scenario=payload.scenario_b.weather_scenario,
-        expected_rainfall_mm=payload.scenario_b.expected_rainfall_mm,
-        irrigation_availability=payload.scenario_b.irrigation_availability,
-        crop_inputs_json=[c.model_dump() for c in payload.scenario_b.crops],
-    )
-    db.add_all([ri_a, ri_b])
-    db.flush()
+    try:
+        res_a = run_agribalance_optimization(
+            total_available_water_liters=payload.scenario_a.total_available_water_liters,
+            total_available_fertilizer_kg=payload.scenario_a.total_available_fertilizer_kg,
+            total_budget_inr=payload.scenario_a.total_budget_inr,
+            total_available_land_acres=payload.scenario_a.total_available_land_acres,
+            weather_scenario=payload.scenario_a.weather_scenario,
+            expected_rainfall_mm=payload.scenario_a.expected_rainfall_mm,
+            irrigation_availability=payload.scenario_a.irrigation_availability,
+            crops=[c.model_dump() for c in payload.scenario_a.crops],
+        )
+        res_b = run_agribalance_optimization(
+            total_available_water_liters=payload.scenario_b.total_available_water_liters,
+            total_available_fertilizer_kg=payload.scenario_b.total_available_fertilizer_kg,
+            total_budget_inr=payload.scenario_b.total_budget_inr,
+            total_available_land_acres=payload.scenario_b.total_available_land_acres,
+            weather_scenario=payload.scenario_b.weather_scenario,
+            expected_rainfall_mm=payload.scenario_b.expected_rainfall_mm,
+            irrigation_availability=payload.scenario_b.irrigation_availability,
+            crops=[c.model_dump() for c in payload.scenario_b.crops],
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Scenario optimization failed: {exc}")
 
-    p_a = AllocationPlan(
-        user_id=current_user.id,
-        resource_input_id=ri_a.id,
-        scenario_name=payload.scenario_a.scenario_name,
-        solver_status=res_a["solver_status"],
-        total_water_available=res_a["total_water_available"],
-        total_water_used=res_a["total_water_used"],
-        total_budget_available=res_a["total_budget_available"],
-        total_budget_used=res_a["total_budget_used"],
-        unmet_water_total=res_a["unmet_water_total"],
-        unmet_budget_total=res_a["unmet_budget_total"],
-        allocations_json=res_a["allocations"],
-        fixed_vs_smart_json=res_a["fixed_vs_smart"],
-        explanations_json=res_a["explanations"],
-        intelligence_loop_summary=res_a["intelligence_loop_summary"],
-    )
-    p_b = AllocationPlan(
-        user_id=current_user.id,
-        resource_input_id=ri_b.id,
-        scenario_name=payload.scenario_b.scenario_name,
-        solver_status=res_b["solver_status"],
-        total_water_available=res_b["total_water_available"],
-        total_water_used=res_b["total_water_used"],
-        total_budget_available=res_b["total_budget_available"],
-        total_budget_used=res_b["total_budget_used"],
-        unmet_water_total=res_b["unmet_water_total"],
-        unmet_budget_total=res_b["unmet_budget_total"],
-        allocations_json=res_b["allocations"],
-        fixed_vs_smart_json=res_b["fixed_vs_smart"],
-        explanations_json=res_b["explanations"],
-        intelligence_loop_summary=res_b["intelligence_loop_summary"],
-    )
-    db.add_all([p_a, p_b])
-    db.flush()
+    summary = {
+        "water_delta": round(res_a["total_water_used"] - res_b["total_water_used"], 2),
+        "fertilizer_delta": round(res_a["total_fertilizer_used"] - res_b["total_fertilizer_used"], 2),
+        "budget_delta": round(res_a["total_budget_used"] - res_b["total_budget_used"], 2),
+        "unmet_water_delta": round(res_b["unmet_water_total"] - res_a["unmet_water_total"], 2),
+        "unmet_fertilizer_delta": round(res_b["unmet_fertilizer_total"] - res_a["unmet_fertilizer_total"], 2),
+        "unmet_budget_delta": round(res_b["unmet_budget_total"] - res_a["unmet_budget_total"], 2),
+        "satisfaction_delta": round(res_a["overall_farm_satisfaction_pct"] - res_b["overall_farm_satisfaction_pct"], 1),
+    }
 
-    comp = ScenarioComparison(
-        user_id=current_user.id,
-        title=payload.title,
-        scenario_a_id=p_a.id,
-        scenario_b_id=p_b.id,
-        comparison_summary_json={
-            "water_delta": round(res_a["total_water_used"] - res_b["total_water_used"], 2),
-            "unmet_water_delta": round(res_b["unmet_water_total"] - res_a["unmet_water_total"], 2),
-            "unmet_budget_delta": round(res_b["unmet_budget_total"] - res_a["unmet_budget_total"], 2),
-        },
-    )
-    db.add(comp)
-    db.commit()
+    comp_id = None
+    plan_a_id = None
+    plan_b_id = None
+
+    if payload.save_plans:
+        farm = db.query(Farm).filter(Farm.user_id == current_user.id).first()
+        farm_id = farm.id if farm else None
+        p_a = _persist_plan(db, current_user.id, farm_id, payload.scenario_a, res_a)
+        p_b = _persist_plan(db, current_user.id, farm_id, payload.scenario_b, res_b)
+        comp = ScenarioComparison(
+            user_id=current_user.id,
+            title=payload.title,
+            scenario_a_id=p_a.id,
+            scenario_b_id=p_b.id,
+            comparison_summary_json=summary,
+        )
+        db.add(comp)
+        db.commit()
+        comp_id = comp.id
+        plan_a_id = p_a.id
+        plan_b_id = p_b.id
 
     return {
-        "comparison_id": comp.id,
+        "comparison_id": comp_id,
         "scenario_a": res_a,
         "scenario_b": res_b,
-        "plan_a_id": p_a.id,
-        "plan_b_id": p_b.id,
+        "comparison_summary": summary,
+        "plan_a_id": plan_a_id,
+        "plan_b_id": plan_b_id,
     }
 
 

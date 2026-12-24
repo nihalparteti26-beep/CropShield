@@ -26,6 +26,7 @@ export interface CropRecord {
   area_acres: number;
   growth_stage: string;
   water_requirement_liters: number;
+  fertilizer_requirement_kg?: number;
   budget_requirement_inr: number;
   priority: number;
   health_status?: string;
@@ -123,21 +124,47 @@ export interface WeatherData {
   fetched_at: string;
 }
 
+export interface TradeoffImpactRow {
+  crop_name: string;
+  before_water_liters: number;
+  after_water_liters: number;
+  delta_water_liters: number;
+  before_satisfaction_pct: number;
+  after_satisfaction_pct: number;
+  after_unmet_water_liters: number;
+}
+
+export interface TradeoffAnalysis {
+  target_crop: string;
+  shift_water_liters: number;
+  summary: string;
+  impacts: TradeoffImpactRow[];
+}
+
 export interface AllocationRow {
   crop_name: string;
   area_acres: number;
   growth_stage: string;
   priority: number;
+  priority_label?: string;
+  crop_weight?: number;
   raw_water_requirement_liters: number;
   effective_water_requirement_liters: number;
   optimised_water_liters: number;
   unmet_water_liters: number;
   water_satisfaction_pct: number;
+  required_fertilizer_kg: number;
+  allocated_fertilizer_kg: number;
+  unmet_fertilizer_kg: number;
+  fertilizer_satisfaction_pct: number;
   budget_requirement_inr: number;
   optimised_budget_inr: number;
   unmet_budget_inr: number;
   budget_satisfaction_pct: number;
+  overall_satisfaction_pct: number;
+  decision_reason?: string;
   health_issue?: string | null;
+  irrigation_efficiency?: number;
 }
 
 export interface FixedVsSmartRow {
@@ -146,6 +173,10 @@ export interface FixedVsSmartRow {
   optimised_water_liters: number;
   fixed_unmet_water_liters: number;
   optimised_unmet_water_liters: number;
+  fixed_fertilizer_kg: number;
+  optimised_fertilizer_kg: number;
+  fixed_unmet_fertilizer_kg: number;
+  optimised_unmet_fertilizer_kg: number;
   fixed_budget_inr: number;
   optimised_budget_inr: number;
   fixed_unmet_budget_inr: number;
@@ -160,19 +191,52 @@ export interface OptimiseResult {
   total_water_available: number;
   total_water_used: number;
   remaining_water_liters: number;
+  water_utilization_pct: number;
+  total_fertilizer_available: number;
+  total_fertilizer_used: number;
+  remaining_fertilizer_kg: number;
+  fertilizer_utilization_pct: number;
   total_budget_available: number;
   total_budget_used: number;
   remaining_budget_inr: number;
+  budget_utilization_pct: number;
+  total_land_available_acres?: number;
+  total_land_allocated_acres?: number;
+  land_utilization_pct?: number;
+  land_warning?: string | null;
   unmet_water_total: number;
+  unmet_fertilizer_total: number;
   unmet_budget_total: number;
+  overall_farm_satisfaction_pct: number;
   fixed_totals: {
     water_used: number;
+    fertilizer_used: number;
     budget_used: number;
     unmet_water: number;
+    unmet_fertilizer: number;
     unmet_budget: number;
   };
   allocations: AllocationRow[];
   fixed_vs_smart: FixedVsSmartRow[];
   explanations: string[];
+  tradeoff_analyses: TradeoffAnalysis[];
+  model_assumptions: string[];
   intelligence_loop_summary: string;
+}
+
+export interface ScenarioCompareResponse {
+  comparison_id: number | null;
+  scenario_a: OptimiseResult;
+  scenario_b: OptimiseResult;
+  comparison_summary: {
+    water_delta: number;
+    fertilizer_delta: number;
+    budget_delta: number;
+    unmet_water_delta: number;
+    unmet_fertilizer_delta: number;
+    unmet_budget_delta: number;
+    satisfaction_delta: number;
+  };
+  plan_a_id: number | null;
+  plan_b_id: number | null;
 }

@@ -22,8 +22,8 @@ import {
 import { useI18n } from "../i18n/I18nContext";
 
 interface LandingPageProps {
-  onNavigate: (page: string) => void;
-  onDemoLogin: (role: "farmer" | "expert" | "admin") => void;
+  onNavigate: (page: string, params?: any) => void;
+  onDemoLogin: (role: "farmer" | "expert" | "admin") => Promise<void> | void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onDemoLogin }) => {
@@ -103,19 +103,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onDemoLogi
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
-                  onClick={() => onDemoLogin("farmer")}
+                  onClick={() => Promise.resolve(onDemoLogin("farmer")).catch(() => {})}
                   className="text-xs font-bold bg-[#123D29] hover:bg-[#0D2E1E] border border-[#3FA36A] px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                 >
                   🌾 Demo Farmer (Wheat, Soybean, Rice, Maize)
                 </button>
                 <button
-                  onClick={() => onDemoLogin("expert")}
+                  onClick={() => Promise.resolve(onDemoLogin("expert")).catch(() => {})}
                   className="text-xs font-bold bg-[#123D29] hover:bg-[#0D2E1E] border border-[#3FA36A] px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                 >
                   🩺 Demo Agri Expert
                 </button>
                 <button
-                  onClick={() => onDemoLogin("admin")}
+                  onClick={() => Promise.resolve(onDemoLogin("admin")).catch(() => {})}
                   className="text-xs font-bold bg-[#123D29] hover:bg-[#0D2E1E] border border-[#3FA36A] px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                 >
                   🛡️ Demo Admin HQ

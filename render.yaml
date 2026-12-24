@@ -26,7 +26,7 @@ services:
           name: cropshield-web
           envVarKey: RENDER_EXTERNAL_URL
       - key: DEMO_MODE_ENABLED
-        value: "false"
+        value: "true"
       - key: SEED_DEMO_DATA
         value: "false"
       - key: RESET_TOKEN_EXPOSED_DEMO
@@ -53,5 +53,7 @@ services:
           type: web
           name: cropshield-api
           envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_ENABLE_DEMO_ACCESS
+        value: "true"
       - key: NODE_VERSION
         value: "22"

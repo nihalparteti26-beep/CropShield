@@ -102,6 +102,31 @@ def seed_reference_data(db: Session) -> None:
     db.flush()
 
 
+def ensure_demo_accounts(db: Session) -> None:
+    """Create any missing demo login, even if real users already exist."""
+    for mobile, name, role in (
+        ("9826100001", "Ramesh Patidar", "farmer"),
+        ("9826200001", "Dr. Arvind Chouhan", "expert"),
+        ("9826300001", "Priya Sharma", "admin"),
+    ):
+        if db.query(User).filter(User.mobile_number == mobile).first():
+            continue
+        user = User(
+            full_name=name,
+            mobile_number=mobile,
+            role=role,
+            state="Madhya Pradesh",
+            district="Indore",
+            village="Sanwer",
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+        )
+        db.add(user)
+        db.flush()
+        if role == "farmer":
+            db.add(Farm(user_id=user.id, name="Demo Farm", state=user.state,
+                        district=user.district, village=user.village))
+
+
 def seed_database(db: Session) -> None:
     if db.query(User).count() > 0:
         return
@@ -378,19 +403,20 @@ def seed_database(db: Session) -> None:
 
     # 7. Sample Scenario A (Normal) & Scenario B (Drought) using real LP optimiser
     crop_list_demo = [
-        {"crop_name": "Wheat", "area_acres": 3.0, "water_requirement_liters": 145000.0, "budget_requirement_inr": 16000.0, "growth_stage": "Grain Filling", "priority": 1},
-        {"crop_name": "Soybean", "area_acres": 2.5, "water_requirement_liters": 110000.0, "budget_requirement_inr": 14000.0, "growth_stage": "Pod Filling", "priority": 1, "health_category": "Weather Stress", "health_issue": "Heat & Moisture Stress"},
-        {"crop_name": "Rice", "area_acres": 1.5, "water_requirement_liters": 135000.0, "budget_requirement_inr": 11000.0, "growth_stage": "Flowering", "priority": 2},
-        {"crop_name": "Maize", "area_acres": 1.5, "water_requirement_liters": 75000.0, "budget_requirement_inr": 8500.0, "growth_stage": "Vegetative", "priority": 3},
+        {"crop_name": "Wheat", "area_acres": 3.0, "water_requirement_liters": 125000.0, "fertilizer_requirement_kg": 160.0, "budget_requirement_inr": 18000.0, "growth_stage": "Grain Filling", "priority": 1},
+        {"crop_name": "Rice", "area_acres": 2.0, "water_requirement_liters": 175000.0, "fertilizer_requirement_kg": 180.0, "budget_requirement_inr": 22000.0, "growth_stage": "Flowering", "priority": 2},
+        {"crop_name": "Soybean", "area_acres": 2.5, "water_requirement_liters": 95000.0, "fertilizer_requirement_kg": 100.0, "budget_requirement_inr": 15000.0, "growth_stage": "Pod Filling", "priority": 1, "health_category": "Weather Stress", "health_issue": "Heat & Moisture Stress"},
     ]
 
     ri_a = ResourceInput(
         user_id=farmer1.id,
         farm_id=farm1.id,
         total_available_water_liters=380000.0,
-        total_budget_inr=48000.0,
+        total_available_fertilizer_kg=500.0,
+        total_budget_inr=60000.0,
+        total_available_land_acres=8.0,
         weather_scenario="Normal",
-        expected_rainfall_mm=22.0,
+        expected_rainfall_mm=5.0,
         irrigation_availability="Canal & Borewell",
         crop_inputs_json=crop_list_demo,
         linked_scan_id=saved_scans[0][0].id,
@@ -399,9 +425,11 @@ def seed_database(db: Session) -> None:
     db.flush()
     opt_a = run_agribalance_optimization(
         total_available_water_liters=380000.0,
-        total_budget_inr=48000.0,
+        total_available_fertilizer_kg=500.0,
+        total_budget_inr=60000.0,
+        total_available_land_acres=8.0,
         weather_scenario="Normal",
-        expected_rainfall_mm=22.0,
+        expected_rainfall_mm=5.0,
         irrigation_availability="Canal & Borewell",
         crops=crop_list_demo,
         linked_scan_info=saved_scans[0][1],
@@ -409,14 +437,18 @@ def seed_database(db: Session) -> None:
     plan_a = AllocationPlan(
         user_id=farmer1.id,
         resource_input_id=ri_a.id,
-        scenario_name="Scenario A: Normal Rainfall & Budget (Demo)",
+        scenario_name="Scenario 1: Normal Weather + High Budget (Demo)",
         solver_status=opt_a["solver_status"],
         total_water_available=opt_a["total_water_available"],
         total_water_used=opt_a["total_water_used"],
+        total_fertilizer_available=opt_a["total_fertilizer_available"],
+        total_fertilizer_used=opt_a["total_fertilizer_used"],
         total_budget_available=opt_a["total_budget_available"],
         total_budget_used=opt_a["total_budget_used"],
         unmet_water_total=opt_a["unmet_water_total"],
+        unmet_fertilizer_total=opt_a["unmet_fertilizer_total"],
         unmet_budget_total=opt_a["unmet_budget_total"],
+        overall_satisfaction_pct=opt_a["overall_farm_satisfaction_pct"],
         allocations_json=opt_a["allocations"],
         fixed_vs_smart_json=opt_a["fixed_vs_smart"],
         explanations_json=opt_a["explanations"],
@@ -429,10 +461,12 @@ def seed_database(db: Session) -> None:
     ri_b = ResourceInput(
         user_id=farmer1.id,
         farm_id=farm1.id,
-        total_available_water_liters=210000.0,
-        total_budget_inr=30000.0,
+        total_available_water_liters=180000.0,
+        total_available_fertilizer_kg=180.0,
+        total_budget_inr=25000.0,
+        total_available_land_acres=8.0,
         weather_scenario="Drought",
-        expected_rainfall_mm=2.0,
+        expected_rainfall_mm=0.0,
         irrigation_availability="Limited Borewell",
         crop_inputs_json=crop_list_demo,
         linked_scan_id=saved_scans[0][0].id,
@@ -440,10 +474,12 @@ def seed_database(db: Session) -> None:
     db.add(ri_b)
     db.flush()
     opt_b = run_agribalance_optimization(
-        total_available_water_liters=210000.0,
-        total_budget_inr=30000.0,
+        total_available_water_liters=180000.0,
+        total_available_fertilizer_kg=180.0,
+        total_budget_inr=25000.0,
+        total_available_land_acres=8.0,
         weather_scenario="Drought",
-        expected_rainfall_mm=2.0,
+        expected_rainfall_mm=0.0,
         irrigation_availability="Limited Borewell",
         crops=crop_list_demo,
         linked_scan_info=saved_scans[0][1],
@@ -451,14 +487,18 @@ def seed_database(db: Session) -> None:
     plan_b = AllocationPlan(
         user_id=farmer1.id,
         resource_input_id=ri_b.id,
-        scenario_name="Scenario B: Drought & Reduced Budget (Demo)",
+        scenario_name="Scenario 2: Drought + Low Budget (Demo)",
         solver_status=opt_b["solver_status"],
         total_water_available=opt_b["total_water_available"],
         total_water_used=opt_b["total_water_used"],
+        total_fertilizer_available=opt_b["total_fertilizer_available"],
+        total_fertilizer_used=opt_b["total_fertilizer_used"],
         total_budget_available=opt_b["total_budget_available"],
         total_budget_used=opt_b["total_budget_used"],
         unmet_water_total=opt_b["unmet_water_total"],
+        unmet_fertilizer_total=opt_b["unmet_fertilizer_total"],
         unmet_budget_total=opt_b["unmet_budget_total"],
+        overall_satisfaction_pct=opt_b["overall_farm_satisfaction_pct"],
         allocations_json=opt_b["allocations"],
         fixed_vs_smart_json=opt_b["fixed_vs_smart"],
         explanations_json=opt_b["explanations"],

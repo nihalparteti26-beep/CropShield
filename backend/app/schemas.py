@@ -97,6 +97,7 @@ class CropAllocationInput(BaseModel):
     crop_name: str
     area_acres: float = Field(..., gt=0)
     water_requirement_liters: float = Field(..., ge=0)
+    fertilizer_requirement_kg: float = Field(default=0.0, ge=0)
     budget_requirement_inr: float = Field(..., ge=0)
     growth_stage: str = "Vegetative"
     soil_type: str = "Black Cotton Soil (Vertisol)"
@@ -108,9 +109,11 @@ class CropAllocationInput(BaseModel):
 class OptimiseRequest(BaseModel):
     scenario_name: str = "Smart Farm Allocation"
     total_available_water_liters: float = Field(..., ge=0)
+    total_available_fertilizer_kg: Optional[float] = Field(default=None, ge=0)
     total_budget_inr: float = Field(..., ge=0)
-    weather_scenario: str = "Normal"  # Normal | Hot & Dry | Drought | Heavy Rain
-    expected_rainfall_mm: float = Field(default=20.0, ge=0)
+    total_available_land_acres: Optional[float] = Field(default=None, gt=0)
+    weather_scenario: str = "Normal"  # Normal | Drought | Heavy Rainfall (plus legacy aliases)
+    expected_rainfall_mm: Optional[float] = Field(default=None, ge=0)
     irrigation_availability: str = "Canal & Borewell"
     crops: List[CropAllocationInput]
     linked_scan_id: Optional[int] = None
@@ -119,9 +122,10 @@ class OptimiseRequest(BaseModel):
 
 
 class ScenarioCompareRequest(BaseModel):
-    title: str = "Scenario A (Normal) vs Scenario B (Drought)"
+    title: str = "Scenario 1 (Normal) vs Scenario 2 (Drought)"
     scenario_a: OptimiseRequest
     scenario_b: OptimiseRequest
+    save_plans: bool = True
 
 
 class ChatMessageRequest(BaseModel):

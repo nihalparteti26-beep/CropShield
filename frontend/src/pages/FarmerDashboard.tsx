@@ -15,6 +15,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Sparkles,
+  GitCompare,
 } from "lucide-react";
 import { AuthUser } from "../types";
 import { apiFetch } from "../utils/api";
@@ -109,10 +110,17 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ user, onNaviga
         {/* Quick Action Buttons */}
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => onNavigate("cropsense")}
+            onClick={() => onNavigate("simulator", { autoRunDemo: true })}
             className="flex items-center gap-1.5 bg-[#E99A36] hover:bg-[#d88926] text-[#17281D] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow-xs cursor-pointer"
           >
-            <ScanSearch className="w-4 h-4" />
+            <GitCompare className="w-4 h-4" />
+            <span>Run Live Demo</span>
+          </button>
+          <button
+            onClick={() => onNavigate("cropsense")}
+            className="flex items-center gap-1.5 bg-[#123D29] hover:bg-[#0D2E1E] text-white font-bold px-3.5 py-2 rounded-xl text-xs border border-[#3FA36A] cursor-pointer"
+          >
+            <ScanSearch className="w-4 h-4 text-[#E99A36]" />
             <span>{t("qaScan")}</span>
           </button>
           <button
@@ -239,8 +247,14 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ user, onNaviga
           <h2 className="font-extrabold text-base text-[#174F35] mb-3">4. Budget Overview</h2>
           <p className="text-2xl font-extrabold text-[#B86A0F]">₹{Number(farm.remaining_budget_inr).toLocaleString()}</p>
           <p className="text-xs text-[#55715E] mt-1">Available seasonal operating budget</p>
-          <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
-            Need to test a tight budget scenario? Try the interactive Scenario Simulator in AgriBalance.
+          <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span>Compare Normal vs Drought & Low Budget scenarios live.</span>
+            <button
+              onClick={() => onNavigate("simulator", { autoRunDemo: true })}
+              className="bg-[#E99A36] hover:bg-[#d88926] text-[#17281D] font-extrabold px-3 py-1.5 rounded-lg text-[11px] cursor-pointer shrink-0"
+            >
+              Open Scenario Demo →
+            </button>
           </div>
         </div>
 

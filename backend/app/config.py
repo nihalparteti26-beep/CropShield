@@ -20,7 +20,7 @@ if _is_production and len(JWT_SECRET_KEY) < 32:
     raise RuntimeError("JWT_SECRET_KEY must be set to a random value of at least 32 characters in production.")
 if not JWT_SECRET_KEY:
     raise RuntimeError("JWT_SECRET_KEY is required.")
-DEMO_MODE_ENABLED = (os.getenv("DEMO_MODE_ENABLED", "false" if _is_production else "true").lower() == "true") and not _is_production
+DEMO_MODE_ENABLED = (os.getenv("DEMO_MODE_ENABLED", "false" if _is_production else "true").lower() == "true")
 SEED_DEMO_DATA = (os.getenv("SEED_DEMO_DATA", "false" if _is_production else "true").lower() == "true") and not _is_production
 RESET_TOKEN_EXPOSED_DEMO = (
     os.getenv("RESET_TOKEN_EXPOSED_DEMO", "false").lower() == "true" and not _is_production

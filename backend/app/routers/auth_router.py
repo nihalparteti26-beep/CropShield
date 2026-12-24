@@ -136,8 +136,8 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/demo-session")
 def demo_session(role: str = "farmer", db: Session = Depends(get_db)):
-    """Development/hackathon demo helper. Disabled in production by default."""
-    if not DEMO_MODE_ENABLED or APP_ENV == "production":
+    """Development/hackathon demo helper. Off in production unless DEMO_MODE_ENABLED=true."""
+    if not DEMO_MODE_ENABLED:
         raise HTTPException(status_code=404, detail="Demo access is disabled.")
     mobile_map = {
         "farmer": "9826100001",
